@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>لابی بازی</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        body { background-color: #1a1a1a; color: white; font-family: Tahoma; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .lobby-box { background: #2a2a2a; padding: 30px; border-radius: 10px; text-align: center; width: 400px; }
+        input, select { width: 90%; padding: 10px; margin: 10px 0; border-radius: 5px; border: none; text-align: center; font-family: Tahoma; }
+        button { padding: 10px 20px; margin: 5px; background: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer; font-family: Tahoma; font-size: 16px; }
+        button.secondary { background: #2196F3; }
+        .section { margin-bottom: 20px; border-bottom: 1px solid #444; padding-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <div class="lobby-box">
+        <h2>به لابی خوش آمدید <span id="welcomeName"></span></h2>
+        
+        <div class="section">
+            <h3>ساخت اتاق (انتخاب کلمه)</h3>
+            <input type="text" id="createRoomName" placeholder="نام اتاق (مثلا: room1)">
+            <select id="wordLength">
+                <option value="3">کلمه ۳ حرفی</option>
+                <option value="4">کلمه ۴ حرفی</option>
+                <option value="5" selected>کلمه ۵ حرفی</option>
+                <option value="6">کلمه ۶ حرفی</option>
+            </select>
+            <br>
+            <button onclick="createRoom()">ساخت اتاق</button>
+        </div>
+
+        <div class="section">
+            <h3>ورود به اتاق (حدس زدن)</h3>
+            <input type="text" id="joinRoomName" placeholder="نام اتاق...">
+            <button class="secondary" onclick="joinRoom()">ورود به اتاق</button>
+        </div>
+    </div>
+
+    <script>
+        var socket = io();
+        var username = localStorage.getItem('username');
+        
+        if (!username) { window.location.href = '/'; }
+        document.getElementById('welcomeName').innerText = username;
+
+        function createRoom() {
+            var room = document.getElementById('createRoomName').value.trim();
+            var length = document.getElementById('wordLength').value;
+            if (room) {
+                localStorage.setItem('role', 'creator');
+                localStorage.setItem('room', room);
+                // ارسال طول کلمه به سرور
+                socket.emit('create_room', { room: room, username: username, word_length: length });
+            } else {
+                alert("نام اتاق را وارد کنید!");
+            }
+        }
+
+        function joinRoom() {
+            var room = document.getElementById('joinRoomName').value.trim();
+            if (room) {
+                localStorage.setItem('role', 'guest');
+                localStorage.setItem('room', room);
+                socket.emit('join_room_event', { room: room, username: username });
+            } else {
+                alert("نام اتاق را وارد کنید!");
+            }
+        }
+
+        socket.on('room_created', function(data) {
+            window.location.href = '/game';
+        });
+
+        socket.on('game_start', function(data) {
+            localStorage.setItem('creatorName', data.creator_name);
+            localStorage.setItem('guestName', data.guest_name);
+            localStorage.setItem('wordLength', data.word_length); // ذخیره طول کلمه در مرورگر
+            window.location.href = '/game';
+        });
+
+        socket.on('error_msg', function(data) {
+            alert(data.msg);
+            localStorage.removeItem('role');
+            localStorage.removeItem('room');
+        });
+    </script>
+</body>
+</html>

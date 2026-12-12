@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>بازی حدس کلمه آنلاین</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        body { background-color: #1a1a1a; color: white; font-family: Tahoma, Arial, sans-serif; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 10px; }
+        .header { width: 100%; max-width: 600px; display: flex; justify-content: space-between; align-items: center; background: #2a2a2a; padding: 15px; border-radius: 10px; margin-bottom: 15px; }
+        .player { text-align: center; }
+        .player-name { font-weight: bold; font-size: 16px; color: #4CAF50; }
+        .player-score { font-size: 18px; color: #ff9800; font-weight: bold; margin-top: 5px; }
+        .vs { font-size: 20px; font-weight: bold; color: #555; }
+        .status-box { background: #333; padding: 10px 20px; border-radius: 8px; margin-bottom: 15px; width: 100%; max-width: 400px; text-align: center; font-weight: bold; border: 1px solid #555; }
+        .status-box.active { border-color: #4CAF50; color: #4CAF50; }
+        .status-box.waiting { border-color: #ff9800; color: #ff9800; }
+        
+        /* جدول داینامیک */
+        .board { display: grid; grid-template-rows: repeat(6, 1fr); gap: 5px; margin-bottom: 15px; }
+        .row { display: flex; gap: 5px; justify-content: center; }
+        .cell { width: 55px; height: 55px; border: 2px solid #444; display: flex; justify-content: center; align-items: center; font-size: 22px; font-weight: bold; }
+        
+        .green { background-color: #538d4e; border-color: #538d4e; }
+        .yellow { background-color: #b59f3b; border-color: #b59f3b; }
+        .gray { background-color: #3a3a3c; border-color: #3a3a3c; }
+        
+        .input-area { display: flex; gap: 10px; margin-top: 10px; }
+        input { padding: 10px; font-size: 18px; text-align: center; border-radius: 5px; border: 1px solid #555; background: #333; color: white; font-family: Tahoma; width: 150px; }
+        button { padding: 10px 20px; font-size: 18px; cursor: pointer; background-color: #4CAF50; color: white; border: none; border-radius: 5px; font-family: Tahoma; }
+        button:disabled { background-color: #555; cursor: not-allowed; }
+        #creatorPanel { display: none; text-align: center; background: #2a2a2a; padding: 20px; border-radius: 10px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="player">
+            <div class="player-name" id="nameP1">در حال بارگذاری...</div>
+            <div class="player-score" id="scoreP1">0</div>
+        </div>
+        <div class="vs">VS</div>
+        <div class="player">
+            <div class="player-name" id="nameP2">در حال بارگذاری...</div>
+            <div class="player-score" id="scoreP2">0</div>
+        </div>
+    </div>
+
+    <div class="status-box waiting" id="statusBox">در حال اتصال...</div>
+    
+    <div id="creatorPanel">
+        <h3>شما سازنده هستید</h3>
+        <p>یک کلمه <span id="reqLengthText">۵</span> حرفی انتخاب کنید:</p>
+        <input type="text" id="secretWord" placeholder="کلمه شما...">
+        <br><br>
+        <button onclick="submitWord()">ثبت کلمه</button>
+    </div>
+
+    <!-- جدول اینجا به صورت داینامیک با جاوااسکریپت ساخته میشه -->
+    <div class="board" id="gameBoard" style="display: none;"></div>
+
+    <div class="input-area" id="guessArea" style="display: none;">
+        <input type="text" id="guessInput" placeholder="حدس شما..." autocomplete="off">
+        <button id="guessBtn" onclick="sendGuess()">ارسال</button>
+    </div>
+
+    <script>
+        var socket = io();
+        var currentRow = 0;
+        var role = localStorage.getItem('role'); 
+        var currentRoom = localStorage.getItem('room');
+        var wordLength = parseInt(localStorage.getItem('wordLength')) || 5;
+
+        // تنظیم طول کلمه در پنل سازنده
+        document.getElementById('reqLengthText').innerText = wordLength;
+        document.getElementById('secretWord').setAttribute('maxlength', wordLength);
+        document.getElementById('guessInput').setAttribute('maxlength', wordLength);
+
+        socket.emit('rejoin_room', {room: currentRoom});
+
+        // ساخت جدول بر اساس طول کلمه
+        function buildBoard() {
+            var board = document.getElementById('gameBoard');
+            board.innerHTML = '';
+            for (var i = 0; i < 6; i++) { // 6 ردیف ثابت
+                var row = document.createElement('div');
+                row.className = 'row';
+                for (var j = 0; j < wordLength; j++) { // تعداد ستون‌ها بر اساس طول کلمه
+                    var cell = document.createElement('div');
+                    cell.className = 'cell';
+                    row.appendChild(cell);
+                }
+                board.appendChild(row);
+            }
+        }
+        buildBoard();
+
+        socket.on('update_names', function(data) {
+            document.getElementById('nameP1').innerText = data.creator_name;
+            document.getElementById('nameP2').innerText = data.guest_name;
+            wordLength = data.word_length;
+        });
+
+        if (role === 'creator') {
+            document.getElementById('creatorPanel').style.display = 'block';
+            document.getElementById('statusBox').innerText = "منتظر ورود حریف...";
+        } else {
+            document.getElementById('gameBoard').style.display = 'grid'; 
+            document.getElementById('guessArea').style.display = 'flex';
+            document.getElementById('guessInput').disabled = true;
+            document.getElementById('guessBtn').disabled = true;
+            document.getElementById('statusBox').innerText = "منتظر انتخاب کلمه توسط سازنده...";
+        }
+
+        function submitWord() {
+            var word = document.getElementById('secretWord').value.trim();
+            if (word.length === wordLength) {
+                socket.emit('set_word', {room: currentRoom, word: word});
+                document.getElementById('creatorPanel').style.display = 'none';
+            } else {
+                alert("کلمه باید " + wordLength + " حرف باشد!");
+            }
+        }
+
+        socket.on('game_started', function(data) {
+            document.getElementById('scoreP1').innerText = data.creator_score;
+            document.getElementById('scoreP2').innerText = data.guest_score;
+            
+            // ریست کردن جدول
+            buildBoard();
+            currentRow = 0;
+
+            if (role === 'guest') {
+                document.getElementById('statusBox').innerText = "نوبت شماست! حدس بزنید.";
+                document.getElementById('statusBox').className = "status-box active";
+                document.getElementById('guessInput').disabled = false;
+                document.getElementById('guessBtn').disabled = false;
+                document.getElementById('guessInput').focus();
+            } else {
+                document.getElementById('gameBoard').style.display = 'grid';
+                document.getElementById('statusBox').innerText = "منتظر حدس‌های حریف...";
+            }
+        });
+
+        socket.on('new_guess', function(data) {
+            var row = document.querySelectorAll('.row')[currentRow];
+            var cells = row.querySelectorAll('.cell');
+            for (var i = 0; i < wordLength; i++) {
+                cells[i].innerText = data.word[i];
+                cells[i].classList.add(data.result[i]);
+            }
+            currentRow++;
+
+            document.getElementById('scoreP2').innerText = data.guest_total_score;
+
+            if (role === 'guest') {
+                document.getElementById('guessInput').disabled = false;
+                document.getElementById('guessBtn').disabled = false;
+                document.getElementById('guessInput').focus();
+                document.getElementById('statusBox').innerText = `حدس شما ${data.round_score} امتیاز گرفت! ${data.tries_left} تلاش باقی مانده.`;
+            }
+        });
+
+        socket.on('game_over', function(data) {
+            alert(data.msg);
+            
+            if (role === 'creator') { role = 'guest'; } 
+            else { role = 'creator'; }
+            localStorage.setItem('role', role);
+
+            // ریست کردن جدول
+            buildBoard();
+            currentRow = 0;
+
+            if (role === 'creator') {
+                document.getElementById('creatorPanel').style.display = 'block';
+                document.getElementById('guessArea').style.display = 'none';
+                document.getElementById('statusBox').innerText = "شما حالا انتخاب کننده هستید. کلمه جدید را وارد کنید.";
+                document.getElementById('statusBox').className = "status-box waiting";
+            } else {
+                document.getElementById('creatorPanel').style.display = 'none';
+                document.getElementById('guessArea').style.display = 'flex';
+                document.getElementById('guessInput').disabled = true;
+                document.getElementById('guessBtn').disabled = true;
+                document.getElementById('statusBox').innerText = "منتظر انتخاب کلمه توسط حریف...";
+                document.getElementById('statusBox').className = "status-box waiting";
+            }
+        });
+
+        socket.on('error_msg', function(data) {
+            alert(data.msg);
+        });
+
+        function sendGuess() {
+            var word = document.getElementById('guessInput').value.trim();
+            if (word.length === wordLength) {
+                socket.emit('guess', {room: currentRoom, word: word});
+                document.getElementById('guessInput').value = '';
+                document.getElementById('guessInput').disabled = true;
+                document.getElementById('guessBtn').disabled = true;
+            } else {
+                alert("حدس باید " + wordLength + " حرف باشد!");
+            }
+        }
+        
+        document.getElementById('guessInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter' && !document.getElementById('guessInput').disabled) { sendGuess(); }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>ورود به بازی</title>
+    <style>
+        body { background-color: #1a1a1a; color: white; font-family: Tahoma; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .login-box { background: #2a2a2a; padding: 30px; border-radius: 10px; text-align: center; width: 300px; }
+        input { width: 90%; padding: 10px; margin: 10px 0; border-radius: 5px; border: none; text-align: center; font-family: Tahoma; }
+        button { width: 100%; padding: 10px; background: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer; font-family: Tahoma; font-size: 16px; }
+    </style>
+</head>
+<body>
+    <div class="login-box">
+        <h2>بازی حدس کلمه</h2>
+        <p>نام خود را وارد کنید</p>
+        <input type="text" id="username" placeholder="نام شما..." required>
+        <button onclick="login()">ورود به بازی</button>
+    </div>
+
+    <script>
+        function login() {
+            var user = document.getElementById('username').value.trim();
+            if (user) {
+                // ذخیره نام کاربر در مرورگر
+                localStorage.setItem('username', user);
+                window.location.href = '/lobby';
+            } else {
+                alert("لطفا یک نام وارد کنید!");
+            }
+        }
+    </script>
+</body>
+</html>
